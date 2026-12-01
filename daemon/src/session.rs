@@ -3,7 +3,8 @@
 //! Subscribes to logind signals for:
 //!   - PrepareForSleep(true)  → mute event sounds for the duration of sleep
 //!   - PrepareForSleep(false) → re-enable sounds and play the wake sound
-//!   - Unlock signal on the session
+//!   - Lock signal on the session   → play ScreenLocked
+//!   - Unlock signal on the session → play ScreenUnlocked
 
 use futures_util::StreamExt;
 use soundthemed_shared::sound_ids::SoundEvent;
@@ -76,7 +77,7 @@ async fn watch_inner(tx: mpsc::Sender<SoundEvent>, suspending: Arc<AtomicBool>) 
         }
     });
 
-    // Try to watch Unlock on the current session
+    // Try to watch Lock + Unlock on the current session
     match manager.get_session("auto").await {
         Ok(session_path) => {
             let session = Login1SessionProxy::builder(&connection)
@@ -84,13 +85,23 @@ async fn watch_inner(tx: mpsc::Sender<SoundEvent>, suspending: Arc<AtomicBool>) 
                 .build()
                 .await?;
 
+            let mut lock_stream = session.receive_lock().await?;
+            let lock_tx = tx.clone();
+            tokio::spawn(async move {
+                while let Some(_signal) = lock_stream.next().await {
+                    log::info!("session: locked");
+                    if lock_tx.send(SoundEvent::ScreenLocked).await.is_err() {
+                        break;
+                    }
+                }
+            });
+
             let mut unlock_stream = session.receive_unlock().await?;
             let unlock_tx = tx.clone();
-
             tokio::spawn(async move {
                 while let Some(_signal) = unlock_stream.next().await {
                     log::info!("session: unlocked");
-                    if unlock_tx.send(SoundEvent::SessionLogin).await.is_err() {
+                    if unlock_tx.send(SoundEvent::ScreenUnlocked).await.is_err() {
                         break;
                     }
                 }

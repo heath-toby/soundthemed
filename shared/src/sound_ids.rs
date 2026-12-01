@@ -24,6 +24,12 @@ pub enum SoundEvent {
     SessionLogin,
     SessionLogout,
     SuspendResume,
+    ScreenLocked,
+    ScreenUnlocked,
+    ScreenLockAuthFailed,
+    AuthRequested,
+    AuthSucceeded,
+    AuthFailed,
 
     // Audio events
     AudioVolumeChange,
@@ -79,6 +85,12 @@ impl SoundEvent {
             Self::SessionLogin => "service-login",
             Self::SessionLogout => "service-logout",
             Self::SuspendResume => "service-login",
+            Self::ScreenLocked => "screen-lock",
+            Self::ScreenUnlocked => "screen-unlock",
+            Self::ScreenLockAuthFailed => "screen-lock-auth-failed",
+            Self::AuthRequested => "auth-requested",
+            Self::AuthSucceeded => "auth-succeeded",
+            Self::AuthFailed => "auth-failed",
             Self::AudioVolumeChange => "audio-volume-change",
             Self::AudioOutputChanged => "audio-output-changed",
             Self::CameraStarted => "camera-started",
@@ -182,6 +194,12 @@ pub const ALL_SOUND_IDS: &[(&str, &str)] = &[
     // Session
     ("service-login", "Session login or unlock"),
     ("service-logout", "Session logout"),
+    ("screen-lock", "Screen locked"),
+    ("screen-unlock", "Screen unlocked"),
+    ("screen-lock-auth-failed", "Wrong password at lock screen"),
+    ("auth-requested", "Polkit prompt opened"),
+    ("auth-succeeded", "Polkit authentication succeeded"),
+    ("auth-failed", "Polkit authentication failed"),
 
     // Daemon lifecycle
     ("soundthemed-start", "Sound daemon started"),

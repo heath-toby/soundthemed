@@ -80,6 +80,9 @@ pub struct SourceConfig {
     #[serde(default = "bool_true")]
     pub session: bool,
 
+    #[serde(default = "bool_true")]
+    pub auth_watcher: bool,
+
     #[serde(default)]
     pub volume: bool,
 
@@ -183,6 +186,7 @@ impl Default for SourceConfig {
             battery: true,
             network: true,
             session: true,
+            auth_watcher: true,
             volume: false,
             notifications: true,
             dbus_service: true,

@@ -10,6 +10,7 @@
 //!   soundthemed --config         # launch config GUI
 //!   soundthemed create-theme ... # create theme from folder
 
+mod auth_watcher;
 mod battery;
 mod camera;
 mod dbus_service;
@@ -165,6 +166,12 @@ async fn run_daemon() {
             });
         }
 
+        if sources.auth_watcher {
+            let auth_tx = tx.clone();
+            tokio::spawn(async move {
+                auth_watcher::watch(auth_tx).await;
+            });
+        }
 
         if sources.notifications {
             let notif_tx = tx.clone();

@@ -323,16 +323,32 @@ async fn watch_inner(
                         if is_new && seeded {
                             log::info!("niri: window {id} opened");
                             last_open_close = Instant::now();
-                            if first_of_program {
-                                if watching.remove(&program).is_none() {
-                                    sounds.push(SoundEvent::AppLaunched);
-                                } else if hidden.remove(&program) {
-                                    log::info!("niri: {program} back from the background");
-                                    sounds.push(SoundEvent::AppUnhidden);
+                            // Soteria's polkit prompt window: fire only
+                            // AuthRequested; suppress app-launched and
+                            // window-new so the auth prompt sounds don't
+                            // overlap with generic "app opened" chimes.
+                            let is_polkit_prompt =
+                                window["app_id"].as_str() == Some("gay.vaskel.soteria");
+                            if is_polkit_prompt {
+                                log::info!("niri: polkit prompt (soteria) opened");
+                                sounds.push(SoundEvent::AuthRequested);
+                                // Make sure a future reopen of this same
+                                // program doesn't fire AppLaunched because
+                                // we skipped the normal bookkeeping below.
+                                watching.remove(&program);
+                                hidden.remove(&program);
+                            } else {
+                                if first_of_program {
+                                    if watching.remove(&program).is_none() {
+                                        sounds.push(SoundEvent::AppLaunched);
+                                    } else if hidden.remove(&program) {
+                                        log::info!("niri: {program} back from the background");
+                                        sounds.push(SoundEvent::AppUnhidden);
+                                    }
+                                    // else: a window replaced within QUIT_GRACE; stay quiet
                                 }
-                                // else: a window replaced within QUIT_GRACE; stay quiet
+                                sounds.push(SoundEvent::WindowNew);
                             }
-                            sounds.push(SoundEvent::WindowNew);
                         }
                         if window["is_focused"] == true {
                             focused = Some(id);
