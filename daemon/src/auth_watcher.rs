@@ -14,9 +14,16 @@
 //!     → AuthFailed
 //!
 //!   * polkit successful authentication (one-shot per agent dialog):
-//!     `polkitd[PID]: Operator of unix-session:... successfully
-//!     authenticated as unix-user:...`
+//!     `pkexec[PID]: pam_unix(polkit-1:session): session opened for user
+//!     root(uid=0) by Toby(uid=1000)`
 //!     → AuthSucceeded
+//!     (polkitd 128 removed the earlier "successfully authenticated as
+//!     unix-user:" line. The PAM session-opened message is the only
+//!     journal-visible success signal left; it fires once per pkexec-
+//!     driven polkit elevation. GUI polkit actions that don't spawn a
+//!     child (e.g. a NetworkManager setting toggled via a daemon) won't
+//!     log a session-opened and are therefore silent — upstream polkitd
+//!     no longer exposes those successes to the journal at all.)
 //!
 //! Implementation: spawn `journalctl -b -f -o cat --since now` as a child
 //! process and scan its stdout line by line. This avoids pulling in a
@@ -30,7 +37,7 @@ use tokio::sync::mpsc;
 
 const SWAYLOCK_FAIL: &str = "pam_unix(swaylock:auth): authentication failure";
 const POLKIT_FAIL: &str = "pam_unix(polkit-1:auth): authentication failure";
-const POLKIT_OK: &str = "successfully authenticated as unix-user:";
+const POLKIT_OK: &str = "pam_unix(polkit-1:session): session opened";
 
 /// Start watching the journal for auth events.
 pub async fn watch(tx: mpsc::Sender<SoundEvent>) {
