@@ -12,8 +12,10 @@
 
 mod auth_watcher;
 mod battery;
+mod bluetooth;
 mod camera;
 mod dbus_service;
+mod dialogs;
 mod launches;
 mod lid;
 mod mounts;
@@ -139,6 +141,21 @@ async fn run_daemon() {
         if sources.udev {
             let udev_tx = tx.clone();
             udev_monitor::spawn(udev_tx);
+        }
+
+        if sources.bluetooth {
+            let bluetooth_tx = tx.clone();
+            tokio::spawn(async move {
+                bluetooth::watch(bluetooth_tx).await;
+            });
+        }
+
+        if sources.dialogs {
+            let dialogs_tx = tx.clone();
+            let guess = cfg.read().unwrap().dialog_guess_type;
+            tokio::spawn(async move {
+                dialogs::watch(dialogs_tx, guess).await;
+            });
         }
 
         if sources.battery {
@@ -278,27 +295,15 @@ async fn run_daemon() {
                     continue;
                 }
 
-                let cfg_guard = cfg.read().unwrap();
-
-                // Check per-event overrides
-                match config::resolve_override(&cfg_guard, id) {
-                    Some(None) => {
-                        // Event silenced
+                // Per-event overrides, then the theme, then the more
+                // general sound for device events
+                let resolved = config::resolve_event(&cfg.read().unwrap(), id);
+                match resolved {
+                    config::Resolved::Play(path) => player::play(&path).await,
+                    config::Resolved::Silenced => {
                         log::debug!("event silenced by config: {id}");
                     }
-                    Some(Some(path)) => {
-                        drop(cfg_guard);
-                        player::play(&path).await;
-                    }
-                    None => {
-                        let theme = cfg_guard.theme.clone();
-                        drop(cfg_guard);
-                        if let Some(path) = theme::resolve(&theme, id) {
-                            player::play(&path).await;
-                        } else {
-                            log::warn!("no sound file for: {id}");
-                        }
-                    }
+                    config::Resolved::Missing => log::warn!("no sound file for: {id}"),
                 }
             }
             _ = sighup.recv() => {

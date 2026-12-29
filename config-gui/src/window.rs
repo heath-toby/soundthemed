@@ -170,7 +170,9 @@ pub fn build(app: &adw::Application) {
         .build();
 
     let source_defs: &[(&str, &str, &str)] = &[
-        ("udev", "USB Devices", "Play sounds when USB devices are plugged or unplugged"),
+        ("udev", "USB Devices", "Play sounds when USB or Thunderbolt devices are plugged or unplugged"),
+        ("bluetooth", "Bluetooth", "Play sounds when Bluetooth devices connect, disconnect or lose their connection"),
+        ("dialogs", "Message Dialogs", "Play sounds when a program shows an error, warning, question or other message dialog"),
         ("battery", "Battery", "Play sounds for low and critical battery levels"),
         ("network", "Network", "Play sounds when network connectivity changes"),
         ("session", "Session", "Play sounds for login, unlock, and resume from suspend"),
@@ -192,6 +194,8 @@ pub fn build(app: &adw::Application) {
         let sources = &config.borrow().sources;
         let active = match *key {
             "udev" => sources.udev,
+            "bluetooth" => sources.bluetooth,
+            "dialogs" => sources.dialogs,
             "battery" => sources.battery,
             "network" => sources.network,
             "session" => sources.session,
@@ -223,6 +227,8 @@ pub fn build(app: &adw::Application) {
             let mut cfg = config_for_source.borrow_mut();
             match key_owned.as_str() {
                 "udev" => cfg.sources.udev = v,
+                "bluetooth" => cfg.sources.bluetooth = v,
+                "dialogs" => cfg.sources.dialogs = v,
                 "battery" => cfg.sources.battery = v,
                 "network" => cfg.sources.network = v,
                 "session" => cfg.sources.session = v,
@@ -339,11 +345,7 @@ pub fn build(app: &adw::Application) {
         play_btn.connect_clicked(move |_| {
             // Preview what the daemon would play, overrides included
             let cfg = config_for_play.borrow();
-            let path = match config::resolve_override(&cfg, &event_id_for_play) {
-                Some(path) => path,
-                None => theme::resolve(&cfg.theme, &event_id_for_play),
-            };
-            if let Some(path) = path {
+            if let config::Resolved::Play(path) = config::resolve_event(&cfg, &event_id_for_play) {
                 std::process::Command::new("pw-play")
                     .arg(&path)
                     .spawn()

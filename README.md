@@ -4,7 +4,10 @@ A freedesktop sound agent that plays [sound theme](https://www.freedesktop.org/w
 
 ## What it does
 
-- **USB hotplug** — plays `device-added` / `device-removed` when you plug or unplug a USB device
+- **USB and Thunderbolt hotplug** — plays `device-added-usb` / `device-removed-usb` and `device-added-thunderbolt` / `device-removed-thunderbolt` when you plug or unplug a device
+- **Bluetooth** — plays `device-added-bluetooth` when a device connects, `device-removed-bluetooth` when either side disconnects on purpose, and `device-removed-bluetooth-lost` when the connection drops (out of range, flat battery). Telling the two apart needs BlueZ 5.82 or later
+- **One sound or many** — every device sound falls back to the more general one when it has no sound of its own (`device-removed-bluetooth-lost` → `device-removed-bluetooth` → `device-removed`), so a theme with only `device-added` / `device-removed` covers everything, and you can give any one kind its own sound or silence it
+- **Message dialogs** — plays `dialog-error`, `dialog-warning`, `dialog-question` or `dialog-information` when a program opens a message box, and `dialog-message` when its kind can't be told. Read from the accessibility bus, so it needs accessibility switched on for the session (a running screen reader does that). GTK3, Electron and Chromium message boxes state their type; GTK4, libadwaita and Qt don't, so there the kind is guessed from the dialog's title, text and buttons (`dialog_guess_type = false` plays `dialog-message` for all of those instead)
 - **Charger events** — plays `power-plug` / `power-unplug` instantly when the AC adapter state changes
 - **Battery warnings** — plays `battery-low` and `battery-caution` when battery drops below configurable thresholds, and `battery-charged` / `battery-full` while charging (polled once per minute)
 - **Camera and microphone** — plays `camera-started` / `camera-stopped` when any app opens a `/dev/video*` camera (inotify, works for V4L2 and PipeWire apps alike), and `microphone-started` / `microphone-stopped` when a sound card or Bluetooth headset microphone starts capturing (PipeWire)
@@ -137,13 +140,19 @@ throttle_power_limits = false
 thermal_hot_celsius = 95
 thermal_cool_celsius = 80
 
+# Guess whether an untyped message dialog is an error, warning or
+# question from its text (false: always play dialog-message)
+dialog_guess_type = true
+
 # Startup/shutdown sounds (sound event ID, file path, or "none")
 startup_sound = "soundthemed-start"
 shutdown_sound = "soundthemed-stop"
 
 # Toggle event sources on/off
 [sources]
-udev = true
+udev = true             # USB and Thunderbolt devices
+bluetooth = true
+dialogs = true          # message dialogs, via the accessibility bus
 battery = true
 network = true
 session = true
@@ -165,6 +174,7 @@ launches = true
 [events]
 device-added = "default"
 device-removed = "none"       # silence this event
+device-removed-bluetooth-lost = "/path/to/connection-lost.oga"
 battery-low = "/path/to/custom-alert.oga"
 ```
 

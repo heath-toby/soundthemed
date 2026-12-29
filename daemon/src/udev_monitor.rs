@@ -2,6 +2,7 @@
 //!
 //! Watches for:
 //!   - USB device add/remove events
+//!   - Thunderbolt / USB4 device add/remove events
 //!   - Power supply (charger) plug/unplug events
 //!
 //! Runs on a dedicated OS thread because libudev types
@@ -28,6 +29,7 @@ pub fn spawn(tx: mpsc::Sender<SoundEvent>) {
 fn watch_blocking(tx: mpsc::Sender<SoundEvent>) {
     let socket = match MonitorBuilder::new()
         .and_then(|b| b.match_subsystem("usb"))
+        .and_then(|b| b.match_subsystem("thunderbolt"))
         .and_then(|b| b.match_subsystem("power_supply"))
         .and_then(|b| b.listen())
     {
@@ -38,7 +40,7 @@ fn watch_blocking(tx: mpsc::Sender<SoundEvent>) {
         }
     };
 
-    log::info!("udev: watching for USB and power_supply events");
+    log::info!("udev: watching for USB, Thunderbolt and power_supply events");
 
     let fd = socket.as_raw_fd();
 
@@ -74,6 +76,7 @@ fn watch_blocking(tx: mpsc::Sender<SoundEvent>) {
 
             match subsystem {
                 "usb" => handle_usb(&event, &tx),
+                "thunderbolt" => handle_thunderbolt(&event, &tx),
                 "power_supply" => handle_power_supply(&event, &tx),
                 _ => {}
             }
@@ -95,11 +98,44 @@ fn handle_usb(event: &udev::Event, tx: &mpsc::Sender<SoundEvent>) {
     let sound = match event.event_type() {
         udev::EventType::Add => {
             log::info!("udev: USB device added");
-            SoundEvent::DeviceAdded
+            SoundEvent::UsbAdded
         }
         udev::EventType::Remove => {
             log::info!("udev: USB device removed");
-            SoundEvent::DeviceRemoved
+            SoundEvent::UsbRemoved
+        }
+        _ => return,
+    };
+
+    let _ = tx.blocking_send(sound);
+}
+
+/// Handle a Thunderbolt / USB4 device event.
+fn handle_thunderbolt(event: &udev::Event, tx: &mpsc::Sender<SoundEvent>) {
+    let is_device = event
+        .devtype()
+        .map(|d| d.to_str() == Some("thunderbolt_device"))
+        .unwrap_or(false);
+
+    // Devices are named <domain>-<route>; route 0 is the computer's
+    // own controller, which comes and goes with power management.
+    let is_host = event
+        .sysname()
+        .to_str()
+        .is_some_and(|name| name.ends_with("-0"));
+
+    if !is_device || is_host {
+        return;
+    }
+
+    let sound = match event.event_type() {
+        udev::EventType::Add => {
+            log::info!("udev: Thunderbolt device added");
+            SoundEvent::ThunderboltAdded
+        }
+        udev::EventType::Remove => {
+            log::info!("udev: Thunderbolt device removed");
+            SoundEvent::ThunderboltRemoved
         }
         _ => return,
     };

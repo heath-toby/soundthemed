@@ -46,6 +46,11 @@ pub struct Config {
     #[serde(default = "default_thermal_cool")]
     pub thermal_cool_celsius: u32,
 
+    /// Guess the kind of a message dialog (error, warning, question)
+    /// from its text when the program doesn't say
+    #[serde(default = "bool_true")]
+    pub dialog_guess_type: bool,
+
     /// Play a sound when the daemon starts (e.g. "service-login", "complete", or a file path)
     /// Empty string or "none" to disable.
     #[serde(default = "default_startup_sound")]
@@ -70,6 +75,12 @@ pub struct Config {
 pub struct SourceConfig {
     #[serde(default = "bool_true")]
     pub udev: bool,
+
+    #[serde(default = "bool_true")]
+    pub bluetooth: bool,
+
+    #[serde(default = "bool_true")]
+    pub dialogs: bool,
 
     #[serde(default = "bool_true")]
     pub battery: bool,
@@ -171,6 +182,7 @@ impl Default for Config {
             throttle_power_limits: false,
             thermal_hot_celsius: default_thermal_hot(),
             thermal_cool_celsius: default_thermal_cool(),
+            dialog_guess_type: true,
             startup_sound: default_startup_sound(),
             shutdown_sound: default_shutdown_sound(),
             events: HashMap::new(),
@@ -183,6 +195,8 @@ impl Default for SourceConfig {
     fn default() -> Self {
         Self {
             udev: true,
+            bluetooth: true,
+            dialogs: true,
             battery: true,
             network: true,
             session: true,
@@ -345,5 +359,102 @@ pub fn resolve_override(config: &Config, sound_id: &str) -> Option<Option<PathBu
         // A bare name is another sound ID from the active theme
         // (this is what the config GUI's dropdown stores).
         sound_id => Some(crate::theme::resolve(&config.theme, sound_id)),
+    }
+}
+
+/// What should happen for a sound event.
+#[derive(Debug, PartialEq)]
+pub enum Resolved {
+    /// Play this file
+    Play(PathBuf),
+    /// The event is silenced in the config
+    Silenced,
+    /// Neither the config nor the theme has a sound for it
+    Missing,
+}
+
+/// Resolve the sound for an event: its per-event override, then the
+/// theme's sound, then the same again for each more general sound ID
+/// (see [`crate::sound_ids::fallback`]).
+pub fn resolve_event(config: &Config, sound_id: &str) -> Resolved {
+    let mut id = sound_id;
+    loop {
+        match resolve_override(config, id) {
+            Some(Some(path)) => return Resolved::Play(path),
+            Some(None) => return Resolved::Silenced,
+            None => {}
+        }
+        if let Some(path) = crate::theme::resolve(&config.theme, id) {
+            return Resolved::Play(path);
+        }
+        match crate::sound_ids::fallback(id) {
+            Some(parent) => id = parent,
+            None => return Resolved::Missing,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sound_ids::fallback;
+
+    #[test]
+    fn device_sounds_fall_back_step_by_step() {
+        assert_eq!(
+            fallback("device-removed-bluetooth-lost"),
+            Some("device-removed-bluetooth")
+        );
+        assert_eq!(fallback("device-removed-bluetooth"), Some("device-removed"));
+        assert_eq!(fallback("device-added-usb"), Some("device-added"));
+        assert_eq!(fallback("device-removed"), None);
+        assert_eq!(fallback("battery-low"), None);
+    }
+
+    fn config_with(events: &[(&str, &str)]) -> Config {
+        Config {
+            theme: "soundthemed-test-no-such-theme".into(),
+            events: events
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn specific_override_wins_over_general() {
+        let cfg = config_with(&[
+            ("device-removed", "/general.oga"),
+            ("device-removed-bluetooth-lost", "/lost.oga"),
+        ]);
+        assert_eq!(
+            resolve_event(&cfg, "device-removed-bluetooth-lost"),
+            Resolved::Play("/lost.oga".into())
+        );
+        assert_eq!(
+            resolve_event(&cfg, "device-removed-bluetooth"),
+            Resolved::Play("/general.oga".into())
+        );
+        assert_eq!(
+            resolve_event(&cfg, "device-removed-usb"),
+            Resolved::Play("/general.oga".into())
+        );
+    }
+
+    #[test]
+    fn silencing_one_kind_leaves_the_others() {
+        let cfg = config_with(&[
+            ("device-added", "/general.oga"),
+            ("device-added-thunderbolt", "none"),
+        ]);
+        assert_eq!(
+            resolve_event(&cfg, "device-added-thunderbolt"),
+            Resolved::Silenced
+        );
+        assert_eq!(
+            resolve_event(&cfg, "device-added-bluetooth"),
+            Resolved::Play("/general.oga".into())
+        );
     }
 }

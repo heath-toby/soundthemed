@@ -9,6 +9,13 @@ pub enum SoundEvent {
     // Device events
     DeviceAdded,
     DeviceRemoved,
+    UsbAdded,
+    UsbRemoved,
+    ThunderboltAdded,
+    ThunderboltRemoved,
+    BluetoothConnected,
+    BluetoothDisconnected,
+    BluetoothConnectionLost,
 
     // Power events
     PowerPlug,
@@ -76,6 +83,13 @@ impl SoundEvent {
         match self {
             Self::DeviceAdded => "device-added",
             Self::DeviceRemoved => "device-removed",
+            Self::UsbAdded => "device-added-usb",
+            Self::UsbRemoved => "device-removed-usb",
+            Self::ThunderboltAdded => "device-added-thunderbolt",
+            Self::ThunderboltRemoved => "device-removed-thunderbolt",
+            Self::BluetoothConnected => "device-added-bluetooth",
+            Self::BluetoothDisconnected => "device-removed-bluetooth",
+            Self::BluetoothConnectionLost => "device-removed-bluetooth-lost",
             Self::PowerPlug => "power-plug",
             Self::PowerUnplug => "power-unplug",
             Self::BatteryLow => "battery-low",
@@ -132,6 +146,8 @@ pub const ALL_SOUND_IDS: &[(&str, &str)] = &[
     ("dialog-error", "Error dialog"),
     ("dialog-information", "Information dialog"),
     ("dialog-warning", "Warning dialog"),
+    ("dialog-question", "Question dialog"),
+    ("dialog-message", "Message dialog of no particular kind"),
     ("suspend-error", "Suspend failed"),
 
     // Notifications
@@ -150,8 +166,15 @@ pub const ALL_SOUND_IDS: &[(&str, &str)] = &[
     ("trash-empty", "Trash emptied"),
 
     // Devices
-    ("device-added", "Device plugged in"),
-    ("device-removed", "Device unplugged"),
+    ("device-added", "Device connected (any kind without its own sound)"),
+    ("device-removed", "Device disconnected (any kind without its own sound)"),
+    ("device-added-usb", "USB device plugged in"),
+    ("device-removed-usb", "USB device unplugged"),
+    ("device-added-thunderbolt", "Thunderbolt device plugged in"),
+    ("device-removed-thunderbolt", "Thunderbolt device unplugged"),
+    ("device-added-bluetooth", "Bluetooth device connected"),
+    ("device-removed-bluetooth", "Bluetooth device disconnected"),
+    ("device-removed-bluetooth-lost", "Bluetooth connection lost"),
 
     // Network
     ("network-connectivity-established", "Network connected"),
@@ -218,6 +241,18 @@ pub const ALL_SOUND_IDS: &[(&str, &str)] = &[
     ("audio-channel-side-right", "Audio test: side right"),
     ("audio-test-signal", "Audio test signal"),
 ];
+
+/// The more general sound to use when a device sound has none of its
+/// own, following the freedesktop naming scheme of dropping the last
+/// dash-separated part: `device-removed-bluetooth-lost` falls back to
+/// `device-removed-bluetooth`, then to `device-removed`.
+pub fn fallback(sound_id: &str) -> Option<&str> {
+    ["device-added-", "device-removed-"]
+        .iter()
+        .any(|family| sound_id.starts_with(family))
+        .then(|| sound_id.rfind('-').map(|end| &sound_id[..end]))
+        .flatten()
+}
 
 /// Look up the human-readable description for a sound ID.
 pub fn description_for(sound_id: &str) -> Option<&'static str> {
