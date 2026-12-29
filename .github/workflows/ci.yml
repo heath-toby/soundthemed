@@ -31,12 +31,14 @@ jobs:
       - name: cache cargo registry + target
         uses: Swatinem/rust-cache@v2
 
-      - name: install GTK4 + libadwaita system deps
+      - name: install system deps
         # soundthemed-config (the GUI) links against gtk4 and libadwaita.
+        # soundthemed-daemon's udev_monitor pulls in libudev-sys which needs libudev-dev.
         run: |
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-dev libadwaita-1-dev \
+            libudev-dev \
             pkg-config
 
       - name: cargo fmt --check
