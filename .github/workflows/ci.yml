@@ -40,6 +40,9 @@ jobs:
             pkg-config
 
       - name: cargo fmt --check
+        # Advisory only: this is a fork of destructatron/soundthemed; we don't
+        # reformat upstream files, so newer rustfmt rules shouldn't gate CI.
+        continue-on-error: true
         run: cargo fmt --all -- --check
 
       - name: cargo clippy
